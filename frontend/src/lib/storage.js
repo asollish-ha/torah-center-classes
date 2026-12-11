@@ -1,6 +1,8 @@
 const SAVED_IDS_KEY = "torah-center-saved-ids";
 const PROGRESS_KEY = "torah-center-progress";
 const AUDIO_RATE_KEY = "torah-center-audio-rate";
+const PLAYED_KEY = "torah-center-played";
+const THEME_KEY = "torah-center-theme";
 
 // Below this many seconds in, there's nothing worth resuming — treat it the
 // same as never having started.
@@ -98,5 +100,82 @@ export function saveAudioRate(rate) {
     localStorage.setItem(AUDIO_RATE_KEY, String(rate));
   } catch {
     // localStorage unavailable — rate preference just won't persist
+  }
+}
+
+// ---- One class, two formats -------------------------------------------------
+// A merged listing can carry the ids of the original separate entries
+// (`alt_ids`, e.g. the old SoundCloud-only id), so anything the user saved or
+// played before the listings were merged still resolves.
+export function allIds(item) {
+  return [item.id, ...(item.alt_ids || [])];
+}
+
+// Where to resume `type` for this class. Falls back to the other format's
+// position so switching Watch <-> Listen keeps your place, which is the point
+// of having one listing.
+export function resumeFor(item, type) {
+  const ids = allIds(item);
+  const other = type === "audio" ? "video" : "audio";
+  let best = null;
+  for (const id of ids) {
+    for (const t of [type, other]) {
+      const p = loadProgress(id, t);
+      if (p && (!best || (t === type && best.t !== type) || (t === best.t && p.updatedAt > best.p.updatedAt))) {
+        best = { p, t };
+      }
+    }
+  }
+  return best ? best.p : null;
+}
+
+// Most recent saved position in either format, with which format it was.
+export function lastProgress(item) {
+  let best = null;
+  for (const id of allIds(item)) {
+    for (const t of ["video", "audio"]) {
+      const p = loadProgress(id, t);
+      if (p && (!best || p.updatedAt > best.updatedAt)) best = { ...p, type: t };
+    }
+  }
+  return best;
+}
+
+export function isSaved(savedIds, item) {
+  return allIds(item).some((id) => savedIds.has(id));
+}
+
+export function loadPlayed() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(PLAYED_KEY) || "[]"));
+  } catch {
+    return new Set();
+  }
+}
+
+export function markPlayed(classId) {
+  const set = loadPlayed();
+  set.add(classId);
+  try {
+    localStorage.setItem(PLAYED_KEY, JSON.stringify([...set]));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadThemePref() {
+  try {
+    const v = localStorage.getItem(THEME_KEY);
+    return v === "light" || v === "dark" ? v : "auto";
+  } catch {
+    return "auto";
+  }
+}
+
+export function saveThemePref(v) {
+  try {
+    localStorage.setItem(THEME_KEY, v);
+  } catch {
+    // ignore
   }
 }

@@ -33,3 +33,20 @@ export async function fetchTranscript(classId) {
   if (!res.ok) throw new Error(`Failed to load transcript (${res.status})`);
   return res.json();
 }
+
+// Artwork rule: the YouTube thumbnail whenever the class has a video (shown
+// 16:9); otherwise the SoundCloud artwork (shown as a wide crop in lists and
+// square in the audio player). `null` means the app draws its branded cover.
+export function videoThumb(item) {
+  const v = item.sources.find((s) => s.type === "video" && s.thumbnail);
+  return v ? v.thumbnail : null;
+}
+
+export function audioArt(item) {
+  const a = item.sources.find((s) => s.type === "audio" && s.thumbnail);
+  return a ? a.thumbnail : item.thumbnail || null;
+}
+
+export function bestArt(item) {
+  return videoThumb(item) || audioArt(item) || item.thumbnail || null;
+}

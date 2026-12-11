@@ -2,8 +2,68 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --bg: #ffffff;
+  --surface: #f3f6f8;
+  --fill: #eaf0f4;
+  --ink: #0b2a40;
+  --ink2: #5b7083;
+  --ink3: #9aaab8;
+  --line: rgba(9, 72, 115, 0.12);
+  --accent: #067a89;
+  --primary: #094873;
+  --on-primary: #ffffff;
+  --tint: #e3f2f4;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #0a1a28;
+  --surface: #112437;
+  --fill: #1a3247;
+  --ink: #eaf2f7;
+  --ink2: #9db1c1;
+  --ink3: #6b8396;
+  --line: rgba(255, 255, 255, 0.1);
+  --accent: #5cc9d6;
+  --primary: #5cc9d6;
+  --on-primary: #06314f;
+  --tint: rgba(92, 201, 214, 0.16);
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
 body {
-  @apply bg-bg text-text-strong font-body;
+  @apply bg-bg text-ink font-sans;
+  letter-spacing: -0.011em;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+button {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+/* Safe-area padding so content clears the phone's notch and gesture bar. */
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
 }
 
 @keyframes slide-up {
@@ -12,5 +72,13 @@ body {
   }
   to {
     transform: translateY(0);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
