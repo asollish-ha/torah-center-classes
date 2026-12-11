@@ -4,6 +4,7 @@ import ClassRow from "../ui/ClassRow";
 import { Segmented, Chip, Toggle } from "../ui/bits";
 import { TvIcon, WaveIcon, CloseIcon, SortIcon } from "../ui/icons";
 import { monthLabel } from "../lib/format";
+import { subjectColor } from "../lib/subjects";
 
 export function filterClasses(classes, { type, topic, mood, hidePlayed, query, series }, played) {
   let out = classes;
@@ -79,16 +80,38 @@ export default function Browse() {
         />
       </div>
 
-      <div className="flex gap-2 px-5 mt-3 overflow-x-auto no-scrollbar">
-        <Chip active={!browse.topic} onClick={() => setBrowse((b) => ({ ...b, topic: null }))}>
-          All topics
-        </Chip>
-        {topics.map((t) => (
-          <Chip key={t} active={browse.topic === t} onClick={() => setBrowse((b) => ({ ...b, topic: b.topic === t ? null : t }))}>
-            {t}
-          </Chip>
-        ))}
-      </div>
+      {!browse.topic && !browse.mood && (
+        <div className="px-5 mt-5">
+          <h2 className="text-[22px] font-bold tracking-[-0.03em]">Subjects</h2>
+          <div className="grid grid-cols-2 gap-3 mt-3">
+            {topics.map((t) => [t, feed.classes.filter((x) => x.topics.includes(t)).length]).filter(([, n]) => n > 0).map(([t, n]) => {
+              const [c] = subjectColor(t);
+              return (
+                <button key={t} onClick={() => setBrowse((b) => ({ ...b, topic: t }))} className="relative h-[92px] rounded-[20px] p-3.5 text-left text-white overflow-hidden" style={{ background: c }}>
+                  <div className="text-[20px] font-extrabold tracking-[-0.03em] leading-tight">{t}</div>
+                  <div className="absolute left-3.5 bottom-3 text-[12.5px] font-semibold opacity-85">{n} classes</div>
+                  <WaveIcon width={78} height={78} className="absolute -right-3 -bottom-4 opacity-25" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {browse.topic && (() => {
+        const [c] = subjectColor(browse.topic);
+        const n = filtered.length;
+        return (
+          <div className="px-5 mt-4">
+            <div className="relative h-[130px] rounded-[24px] text-white overflow-hidden p-5" style={{ background: c }}>
+              <button onClick={() => setBrowse((b) => ({ ...b, topic: null }))} className="flex items-center gap-1 text-[13px] font-semibold opacity-90"><CloseIcon width={14} height={14} />All subjects</button>
+              <div className="absolute left-5 bottom-4 text-[30px] font-extrabold tracking-[-0.035em]">{browse.topic}</div>
+              <div className="absolute right-5 top-5 text-[12.5px] font-semibold opacity-85">{n} classes</div>
+              <WaveIcon width={150} height={150} className="absolute -right-6 -bottom-8 opacity-20" />
+            </div>
+          </div>
+        );
+      })()}
 
       {browse.mood && (
         <div className="px-5 mt-3 flex items-center gap-2 text-[13px] text-ink2">
