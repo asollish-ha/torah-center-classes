@@ -1,7 +1,8 @@
 import { HomeIcon, BrowseIcon, LibraryIcon, SearchIcon, PauseIcon, PlayIcon, Fwd15Icon } from "./icons";
 import { Thumb } from "./Art";
 import { useApp } from "../ctx";
-import { bestArt } from "../lib/api";
+import { bestArt, audioArt } from "../lib/api";
+import { useArtPalette } from "../lib/palette";
 import { clock } from "../lib/format";
 
 const TABS = [
@@ -61,14 +62,15 @@ export function Sidebar() {
 export function MiniPlayer() {
   const { audioItem, audio, togglePlay, skipAudio, setShowFull } = useApp();
   if (!audioItem) return null;
+  const P = useArtPalette(audioArt(audioItem), audioItem.series[0], "dark");
   const frac = audio.duration ? audio.currentTime / audio.duration : 0;
   return (
-    <div className="fixed z-40 left-3 right-3 bottom-[76px] md:bottom-4 md:left-[256px] md:right-4 md:max-w-2xl rounded-2xl bg-surface border border-line shadow-[0_6px_16px_-8px_rgba(9,40,70,.3)] overflow-hidden">
+    <div className="fixed z-40 left-3 right-3 bottom-[76px] md:bottom-4 md:left-[256px] md:right-4 md:max-w-2xl rounded-2xl shadow-[0_10px_24px_-10px_rgba(0,0,0,.4)] overflow-hidden" style={{ background: P.solid, color: P.ink }}>
       <button onClick={() => setShowFull(true)} className="w-full flex items-center gap-3 p-2 pr-3 text-left">
         <Thumb src={bestArt(audioItem)} label={audioItem.series[0]} className="w-[62px]" radius="rounded-[7px]" compact />
         <div className="flex-1 min-w-0">
           <div className="text-[14.5px] font-semibold truncate">{audioItem.title}</div>
-          <div className="text-[12.5px] text-ink2">
+          <div className="text-[12.5px]" style={{ color: P.ink2 }}>
             {audio.playing ? "Listening" : "Paused"}, {clock(Math.max(0, audio.duration - audio.currentTime))} left
           </div>
         </div>
@@ -79,7 +81,7 @@ export function MiniPlayer() {
             e.stopPropagation();
             togglePlay();
           }}
-          className="text-primary p-1"
+          className="p-1" style={{ color: P.ink }}
         >
           {audio.playing ? <PauseIcon width={24} height={24} /> : <PlayIcon width={24} height={24} />}
         </span>
@@ -90,12 +92,12 @@ export function MiniPlayer() {
             e.stopPropagation();
             skipAudio(15);
           }}
-          className="text-primary p-1"
+          className="p-1" style={{ color: P.ink }}
         >
           <Fwd15Icon width={25} height={25} />
         </span>
       </button>
-      <i className="absolute left-0 bottom-0 h-[2.5px] bg-accent" style={{ width: `${frac * 100}%` }} />
+      <i className="absolute left-0 bottom-0 h-[2.5px]" style={{ width: `${frac * 100}%`, background: P.accent }} />
     </div>
   );
 }
