@@ -9,6 +9,7 @@ one) and only ever touches publicly visible data.
 from __future__ import annotations
 
 import logging
+import re
 
 import httpx
 
@@ -20,9 +21,38 @@ log = logging.getLogger(__name__)
 
 API_BASE = "https://api-v2.soundcloud.com"
 
+# SoundCloud periodically rotates the public client_id baked into its web
+# player, which turns every request into a 401. When that happens we pull the
+# current one out of soundcloud.com's own JS bundles and keep it in memory (the
+# SOUNDCLOUD_CLIENT_ID env var is just the starting value).
+_discovered_client_id: str | None = None
+_SCRIPT_RE = re.compile(r'<script[^>]+src="(https://a-v2\.sndcdn\.com/assets/[^"]+\.js)"')
+_CLIENT_ID_RE = re.compile(r'client_id\s*[:=]\s*"([A-Za-z0-9]{32})"')
+
+
+def _current_client_id() -> str:
+    return _discovered_client_id or settings.soundcloud_client_id
+
+
+async def _discover_client_id(client: httpx.AsyncClient) -> str | None:
+    """Scrapes soundcloud.com for the client_id its web player currently uses."""
+    global _discovered_client_id
+    try:
+        home = await client.get("https://soundcloud.com", follow_redirects=True)
+        home.raise_for_status()
+        for script_url in reversed(_SCRIPT_RE.findall(home.text)):
+            js = await client.get(script_url, follow_redirects=True)
+            match = _CLIENT_ID_RE.search(js.text)
+            if match:
+                _discovered_client_id = match.group(1)
+                log.warning("Discovered a fresh SoundCloud client_id automatically.")
+                return _discovered_client_id
+    except httpx.HTTPError as exc:
+        log.error("SoundCloud client_id discovery failed: %s", exc)
+    return None
+
 
 async def _get(client: httpx.AsyncClient, endpoint: str, **params) -> dict:
-    params.setdefault("client_id", settings.soundcloud_client_id)
     # httpx.Client.get(url, params=...) *replaces* any query string already
     # present on `url` instead of merging with it. That's harmless for plain
     # endpoints, but `endpoint` here is often a SoundCloud `next_href` cursor
@@ -33,10 +63,18 @@ async def _get(client: httpx.AsyncClient, endpoint: str, **params) -> dict:
     # tracks instead of walking the full multi-thousand-track catalog).
     # `copy_merge_params` merges instead of overwriting, so both the
     # existing cursor and client_id survive.
-    url = httpx.URL(endpoint).copy_merge_params(params)
-    resp = await client.get(url)
-    resp.raise_for_status()
-    return resp.json()
+    for attempt in (1, 2):
+        # A next_href cursor may carry the old client_id; always override it.
+        url = httpx.URL(endpoint).copy_remove_param("client_id").copy_merge_params(
+            {**params, "client_id": _current_client_id()}
+        )
+        resp = await client.get(url)
+        if resp.status_code in (401, 403) and attempt == 1:
+            if await _discover_client_id(client):
+                continue
+        resp.raise_for_status()
+        return resp.json()
+    raise RuntimeError("unreachable")
 
 
 async def _paginate(client: httpx.AsyncClient, endpoint: str, **params) -> list[dict]:
