@@ -19,7 +19,12 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> list[str]:
-        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+        origins = [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+        # The Android app serves its UI from these local origins.
+        for o in ("https://localhost", "capacitor://localhost", "http://localhost"):
+            if o not in origins:
+                origins.append(o)
+        return origins
 
     @property
     def youtube_enabled(self) -> bool:

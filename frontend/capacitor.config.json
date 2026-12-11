@@ -1,0 +1,6 @@
+{
+  "appId": "org.thetorahcenteratl.classes",
+  "appName": "Torah Center",
+  "webDir": "dist",
+  "android": { "allowMixedContent": false }
+}
