@@ -7,6 +7,7 @@ auto-tagged with the series (playlist) it belongs to.
 from __future__ import annotations
 
 import logging
+import re
 
 import httpx
 
@@ -76,6 +77,41 @@ def _best_thumbnail(thumbnails: dict) -> str | None:
     return None
 
 
+_ISO_DURATION_RE = re.compile(r"^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
+
+
+def parse_iso_duration(value: str | None) -> int | None:
+    """'PT1H2M3S' -> 3723. Returns None for live streams ('P0D') or bad input."""
+    m = _ISO_DURATION_RE.match(value or "")
+    if not m:
+        return None
+    d, h, mi, sec = (int(g) if g else 0 for g in m.groups())
+    total = d * 86400 + h * 3600 + mi * 60 + sec
+    return total or None
+
+
+async def _video_durations(client: httpx.AsyncClient, video_ids: list[str]) -> dict[str, int]:
+    """Looks up each video's length (50 ids per call, 1 quota unit each).
+
+    Lengths are what lets the matcher tell a video's audio twin apart from a
+    different class with a similar title, so a failure here only degrades
+    matching — it never fails the whole refresh.
+    """
+    durations: dict[str, int] = {}
+    for start in range(0, len(video_ids), 50):
+        chunk = video_ids[start:start + 50]
+        try:
+            data = await _get(client, "videos", part="contentDetails", id=",".join(chunk), maxResults=50)
+        except httpx.HTTPError as exc:
+            log.warning("Could not fetch YouTube durations for %d videos: %s", len(chunk), exc)
+            continue
+        for item in data.get("items", []):
+            seconds = parse_iso_duration(item.get("contentDetails", {}).get("duration"))
+            if seconds:
+                durations[item["id"]] = seconds
+    return durations
+
+
 async def fetch_youtube_classes() -> list[ClassItem]:
     if not settings.youtube_enabled:
         log.info("YouTube not configured (missing API key or channel id) — skipping.")
@@ -104,6 +140,15 @@ async def fetch_youtube_classes() -> list[ClassItem]:
                 video_id = item["contentDetails"]["videoId"]
                 video_id_to_series.setdefault(video_id, set()).add(title)
 
+        durations = await _video_durations(
+            client,
+            [
+                i["snippet"]["resourceId"]["videoId"]
+                for i in uploaded_items
+                if i["snippet"].get("title") not in ("Private video", "Deleted video")
+            ],
+        )
+
     classes: list[ClassItem] = []
     for item in uploaded_items:
         snippet = item["snippet"]
@@ -127,6 +172,7 @@ async def fetch_youtube_classes() -> list[ClassItem]:
                         id=video_id,
                         url=f"https://www.youtube.com/watch?v={video_id}",
                         embed_url=f"https://www.youtube.com/embed/{video_id}",
+                        duration_sec=durations.get(video_id),
                         thumbnail=_best_thumbnail(snippet.get("thumbnails", {})),
                     )
                 ],
