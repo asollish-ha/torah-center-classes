@@ -31,6 +31,11 @@ class ClassItem(BaseModel):
     series: list[str] = Field(default_factory=list)
     types: list[SourceType] = Field(default_factory=list)
     sources: list[SourceRef] = Field(default_factory=list)
+    # Ids of the other platform's entries that were merged into this class
+    # (e.g. the "sc-..." id of the audio copy of a "yt-..." video). Lets the
+    # client find saves, resume positions and transcripts recorded under an id
+    # this class used to have as a separate listing.
+    alt_ids: list[str] = Field(default_factory=list)
     # Keyword-tagged moods (e.g. "Gratitude", "Comfort & Healing") — see
     # services/moods.py. Computed at cache-refresh time, not user-editable.
     moods: list[str] = Field(default_factory=list)

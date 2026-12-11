@@ -16,7 +16,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from .config import settings
 from .demo_data import DEMO_CLASSES
 from .models import Feed
-from .services.matcher import merge_classes
+from .services.matcher import MergeReport, merge_classes_with_report
 from .services.moods import ALL_MOODS, attach_moods
 from .services.soundcloud import fetch_soundcloud_classes
 from .services.topics import ALL_TOPICS, attach_topics
@@ -40,6 +40,7 @@ class FeedCache:
         # catch it.
         self._last_youtube_classes: list = []
         self._last_soundcloud_classes: list = []
+        self.last_merge_report: MergeReport | None = None
 
     @property
     def feed(self) -> Feed | None:
@@ -66,7 +67,8 @@ class FeedCache:
 
             try:
                 youtube_classes = await fetch_youtube_classes()
-                self._last_youtube_classes = youtube_classes
+                # Keep pristine copies: merging mutates the live objects in place.
+                self._last_youtube_classes = [c.model_copy(deep=True) for c in youtube_classes]
             except Exception as exc:  # noqa: BLE001 - surface any upstream failure
                 log.exception("YouTube fetch failed")
                 errors.append(f"YouTube: {exc}")
@@ -83,7 +85,7 @@ class FeedCache:
 
             try:
                 soundcloud_classes = await fetch_soundcloud_classes()
-                self._last_soundcloud_classes = soundcloud_classes
+                self._last_soundcloud_classes = [c.model_copy(deep=True) for c in soundcloud_classes]
             except Exception as exc:  # noqa: BLE001
                 log.exception("SoundCloud fetch failed")
                 errors.append(f"SoundCloud: {exc}")
@@ -94,7 +96,8 @@ class FeedCache:
                         len(soundcloud_classes),
                     )
 
-            classes = attach_topics(attach_moods(merge_classes(youtube_classes, soundcloud_classes)))
+            merged, self.last_merge_report = merge_classes_with_report(youtube_classes, soundcloud_classes)
+            classes = attach_topics(attach_moods(merged))
             all_series = sorted({s for c in classes for s in c.series})
 
             feed = Feed(

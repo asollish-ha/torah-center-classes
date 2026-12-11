@@ -128,6 +128,14 @@ async def stream_soundcloud(track_id: str) -> RedirectResponse:
     return RedirectResponse(url, status_code=302)
 
 
+@app.get("/api/merge-report")
+def merge_report() -> dict:
+    """How the last refresh paired videos with audio, including the closest
+    pairs that were *not* merged — for checking and tuning the matcher."""
+    report = feed_cache.last_merge_report
+    return report.as_dict() if report else {}
+
+
 @app.get("/api/classes/{class_id}/transcript")
 def get_transcript(class_id: str) -> dict:
     """Serves a caption fixture (timestamped transcript segments) for a class,
@@ -137,6 +145,19 @@ def get_transcript(class_id: str) -> dict:
     if "/" in class_id or "\\" in class_id or ".." in class_id:
         raise HTTPException(400, "Invalid class id")
     path = TRANSCRIPTS_DIR / f"{class_id}.json"
+    if not path.exists():
+        # A transcript recorded under an id that has since been merged into
+        # another class (or vice versa) is still the same class's transcript.
+        feed = feed_cache.feed
+        for c in (feed.classes if feed else []):
+            ids = [c.id, *c.alt_ids]
+            if class_id in ids:
+                for other in ids:
+                    candidate = TRANSCRIPTS_DIR / f"{other}.json"
+                    if "/" not in other and ".." not in other and candidate.exists():
+                        path = candidate
+                        break
+                break
     if not path.exists():
         raise HTTPException(404, "No transcript available for this class")
     return json.loads(path.read_text())
